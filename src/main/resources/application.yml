@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: xctai
+
+  ai:
+    bedrock:
+      aws:
+        region: ap-northeast-1
+        access-key: ${AWS_ACCESS_KEY_ID}
+        secret-key: ${AWS_SECRET_ACCESS_KEY}
+      # 如果注销会报错，找不到ModelID
+      converse:
+        chat:
+          options:
+            model: anthropic.claude-3-haiku-20240307-v1:0
+            # ↓ 全局限制“模型输出 token 数”（例如 10）
+            max-tokens: 20
+            # 其他可选项
+            temperature: 0.3
+#            top-p: 0.9
+    # （可选）显式指定使用 converse
+    model:
+      chat: bedrock-converse
+logging:
+  level:
+    org.springframework.ai.chat.client.advisor: debug
+    com.xct.ai: debug

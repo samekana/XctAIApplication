@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>xctai · v2 侧栏方案</title>
+    <style>
+        :root{
+            /* 主题 & 动效 */
+            --bg:#0b0f14;--panel:#0f141a;--panel-2:#111723;--text:#e6edf3;--muted:#96a1ad;--primary:#3b82f6;--radius:16px;--shadow:0 10px 30px rgba(0,0,0,.35);
+            --ease:cubic-bezier(.22,.61,.36,1); --dur:240ms;
+            /* 侧栏：等比例与最小/最大宽度 */
+            --sidebar-w: clamp(240px, 22vw, 320px);
+            --rail-w: 72px;   /* 折叠时仅保留图标栏 */
+            --gap: 14px;
+            --content-max: 1200px;
+        }
+        *{box-sizing:border-box}
+        html,body{height:100%}
+        body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+
+        /* 布局：外层仅负责左右留白与主区最大宽度；侧栏为 fixed，不参与文档流（效仿 ChatGPT） */
+        .shell{min-height:100dvh;display:grid;grid-template-rows:auto 1fr auto;max-width:min(var(--content-max), calc(100vw - var(--gap)*2 - var(--sidebar-w)));margin:0 auto;padding-left:calc(var(--sidebar-w) + var(--gap));transition:padding-left var(--dur) var(--ease)}
+        body.is-collapsed .shell{padding-left:calc(var(--rail-w) + var(--gap))}
+
+        header{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(180deg, rgba(11,15,20,.92), rgba(11,15,20,.7) 60%, transparent);backdrop-filter:blur(8px)}
+        .spacer{flex:1}
+        .icon-btn{border:1px solid #1f2a36;background:#101826;color:#cfd8e3;border-radius:10px;padding:8px 10px;display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+        .icon-btn:hover{border-color:#2a394a}
+
+        main.chat{padding:14px;overflow:auto}
+        .list{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+        .msg{display:flex;gap:10px}
+        .msg .av{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:#16202b;flex:0 0 auto}
+        .msg .bubble{max-width:75%;background:#0f1621;border:1px solid #1c2733;border-radius:12px;padding:10px 12px}
+        .msg.user{justify-content:flex-end}
+        .msg.user .av{order:2;background:#1b2736}
+        .msg.user .bubble{order:1;text-align:right}
+
+        .composer-wrap{position:sticky;bottom:0;padding:12px 14px;background:linear-gradient(0deg, rgba(11,15,20,1), rgba(11,15,20,.7) 60%, transparent);backdrop-filter:blur(8px)}
+        .composer{max-width:860px;margin:0 auto;display:flex;gap:10px}
+        .ta{flex:1;min-height:48px;max-height:40dvh;resize:none;background:#0f1621;border:1px solid #1f2a36;color:var(--text);border-radius:12px;padding:10px 12px;outline:none}
+        .send{background:var(--primary);border:none;color:#fff;border-radius:12px;padding:10px 14px;font-weight:600;cursor:pointer;box-shadow:0 10px 24px rgba(59,130,246,.35)}
+
+        /* 左侧栏：固定 + 可滚动内容（效仿 ChatGPT/Claude） */
+        aside.sidebar{position:fixed;left:var(--gap);top:14px;bottom:14px;width:var(--sidebar-w);display:flex;flex-direction:column;background:var(--panel-2);border:1px solid #1f2a36;border-radius:14px;box-shadow:var(--shadow);z-index:4;transition:width var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease)}
+        .s-head{display:flex;align-items:center;gap:8px;padding:8px;border-bottom:1px solid #1b2633}
+        .s-head-title{font-weight:600;opacity:.92}
+
+        .s-content{display:flex;flex-direction:column;flex:1;min-height:0}
+        .s-block{padding:12px}
+        .s-muted{color:var(--muted);font-size:12px}
+        .s-row{display:flex;gap:8px;align-items:center}
+
+        .s-list{flex:1;min-height:0;overflow:auto;padding:0 12px 12px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+        .item{display:flex;gap:8px;align-items:center;background:#0f1621;border:1px solid #1f2a36;border-radius:10px;padding:10px;margin-top:8px;cursor:pointer}
+        .item:hover{border-color:#2a394a}
+        .item.active{border-color:#3b82f6;background:linear-gradient(180deg,#0f1621,#0e1520)}
+
+        /* 折叠：仅保留图标轨道（对标 ChatGPT 左侧栏折叠） */
+        body.is-collapsed aside.sidebar{width:var(--rail-w)}
+        body.is-collapsed aside.sidebar .s-content{display:none}
+
+        /* 顶部固定的汉堡按钮（始终在左上角，易发现） */
+        .burger{position:fixed;left:12px;top:12px;z-index:5;border:1px solid #1f2a36;background:#101826;color:#cfd8e3;border-radius:10px;width:38px;height:38px;display:grid;place-items:center;cursor:pointer}
+
+        /* 小屏：抽屉模式（覆盖主区），不自动临时隐藏，完全手控（对标 Claude） */
+        @media (max-width: 960px){
+            .shell{max-width:100vw;padding-left:var(--gap)}
+            aside.sidebar{left:12px;right:12px;width:auto;transform:translateX(-110%);opacity:.001}
+            body.overlay-show aside.sidebar{transform:none;opacity:1}
+        }
+    </style>
+</head>
+<body>
+<!-- 顶部固定汉堡（小/大屏都显示，作为全局入口） -->
+<button id="btnBurger" class="burger" aria-label="展开/收起侧栏">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h16v2H4v-2z" fill="currentColor"/></svg>
+</button>
+
+<!-- 左侧栏 -->
+<aside class="sidebar" aria-label="侧栏">
+    <div class="s-head">
+<!--        伸缩-->
+        <button id="btnCollapse" class="icon-btn" style="padding:6px 8px" aria-label="折叠/展开">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 12l4-4v3h8v2h-8v3l-4-4z" fill="currentColor"/></svg>
+        </button>
+        <div class="s-head-title">状态栏</div>
+        <div class="spacer"></div>
+<!--        新建按钮-->
+        <button id="btnNew" class="icon-btn" aria-label="新建会话">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            新建
+        </button>
+    </div>
+
+    <div class="s-content">
+        <div class="s-block">
+            <div class="s-muted">当前 ChatID</div>
+            <div class="s-row" style="margin-top:6px">
+                <code id="curId" style="flex:1"></code>
+                <button id="btnCopy" class="icon-btn" aria-label="复制ID">复制</button>
+            </div>
+        </div>
+
+        <div class="s-block" style="padding-top:0">
+            <div class="s-muted">会话列表</div>
+        </div>
+<!--        会话列表sessionList-->
+        <div id="sessionList" class="s-list" role="listbox" aria-label="会话列表"></div>
+    </div>
+</aside>
+
+<!-- 主区 -->
+<div class="shell">
+    <header>
+        <div style="display:flex;align-items:center;gap:10px">
+            <div style="width:30px;height:30px;border-radius:8px;background:linear-gradient(145deg,var(--primary),#60a5fa);display:grid;place-items:center;box-shadow:var(--shadow)">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2l2.39 4.84L20 7.27l-3.9 3.8L17.3 18l-5.3-2.78L6.7 18l1.2-6.93L4 7.27l5.61-.43L12 2z" fill="white" opacity=".95"/></svg>
+            </div>
+            <strong>xctai · Chat</strong>
+        </div>
+        <span class="spacer"></span>
+        <button id="btnSettings" class="icon-btn">设置</button>
+    </header>
+
+    <main id="chat" class="chat">
+        <div id="list" class="list"></div>
+    </main>
+
+    <div class="composer-wrap">
+        <div class="composer">
+            <textarea id="ta" class="ta" placeholder="输入你的问题…" rows="1"></textarea>
+            <button id="btnSend" class="send">发送</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const els = {
+        list: document.getElementById('list'),
+        ta: document.getElementById('ta'),
+        btnSend: document.getElementById('btnSend'),
+        btnBurger: document.getElementById('btnBurger'),
+        btnCollapse: document.getElementById('btnCollapse'),
+        btnNew: document.getElementById('btnNew'),
+        btnCopy: document.getElementById('btnCopy'),
+        curId: document.getElementById('curId'),
+        sList: document.getElementById('sessionList'),
+        chat: document.getElementById('chat'),
+    };
+
+    const KEYS = { s:'x2:sessions', id:'x2:cur', m:'x2:msgs::', col:'x2:collapsed' };
+    const state = { sessions:[], cur:null, collapsed: localStorage.getItem(KEYS.col)==='1' };
+
+    const API_BASE = "http://localhost:8080";
+    state.endpoint = API_BASE+"/api/chat";
+
+    // chatid随机生成函数
+    function gid(){ return 'chat-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8); }
+
+    function mkey(id){ return KEYS.m+id; }
+
+    function load(){
+        state.sessions = JSON.parse(localStorage.getItem(KEYS.s)||'[]');
+        state.cur = localStorage.getItem(KEYS.id);
+        if(!state.sessions.length){ const id=gid(); state.sessions=[{id,title:'新会话',createdAt:Date.now()}]; state.cur=id; save(); }
+        if(!state.cur){ state.cur=state.sessions[0].id; save(); }
+    }
+    function save(){ localStorage.setItem(KEYS.s, JSON.stringify(state.sessions)); localStorage.setItem(KEYS.id, state.cur); localStorage.setItem(KEYS.col, state.collapsed?'1':'0'); }
+
+    function loadMsgs(id){ return JSON.parse(localStorage.getItem(mkey(id))||'[]'); }
+    function saveMsgs(id, arr){ localStorage.setItem(mkey(id), JSON.stringify(arr)); }
+
+    function renderSessions(){
+        els.sList.innerHTML='';
+        [...state.sessions].sort((a,b)=>b.createdAt-a.createdAt).forEach(s=>{
+            const d=document.createElement('div'); d.className='item'+(s.id===state.cur?' active':'');
+            d.innerHTML=`<div style="flex:1"><div style="font-weight:600;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.title||'会话'}</div><small style="color:#96a1ad">${new Date(s.createdAt).toLocaleString()}</small></div>`;
+            d.addEventListener('click',()=>switchSession(s.id));
+            els.sList.appendChild(d);
+        });
+    }
+
+    function switchSession(id){ state.cur=id; save(); els.curId.textContent=id; renderSessions(); renderMsgs(); }
+
+    function renderMsgs(){
+        els.list.innerHTML='';
+        loadMsgs(state.cur).forEach(m=>addMsg(m.role,m.content));
+        requestAnimationFrame(()=>{ els.chat.scrollTop=els.chat.scrollHeight; });
+    }
+
+    function addMsg(role, text){
+        const wrap=document.createElement('div'); wrap.className='msg '+role;
+        const av=document.createElement('div'); av.className='av'; av.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>';
+        const b=document.createElement('div'); b.className='bubble'; b.textContent=text;
+        wrap.append(av,b); els.list.appendChild(wrap);
+    }
+
+    // 小工具：渲染占位“AI 正在思考…”
+    function renderPending() {
+        const wrap=document.createElement('div'); wrap.className='msg ai';
+        const av=document.createElement('div'); av.className='av'; av.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>';
+        const b=document.createElement('div'); b.className='bubble'; b.textContent='正在思考…';
+        wrap.append(av,b); els.list.appendChild(wrap);
+        return b; // 返回气泡元素以便后续填充
+    }
+
+    // 发送（POST JSON）
+    async function send() {
+        const text = els.ta.value.trim();
+        if (!text) return;
+
+        // 1) 先将用户消息落在本地 & 渲染
+        const msgs = loadMsgs(state.cur);
+        msgs.push({ role:'user', content:text });
+        saveMsgs(state.cur, msgs);
+        addMsg('user', text);
+        els.ta.value = '';
+
+        // 2) 取一个“上下文窗口”（例如最近 8 条）
+        const HISTORY_WINDOW = 8;
+        const history = loadMsgs(state.cur).slice(-HISTORY_WINDOW);
+
+        // 3) 发请求
+        const pendingBubble = renderPending();
+        try {
+            const res = await fetch(state.endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Conversation-Id': state.cur        // 也放在 header 里，后端读起来方便
+                },
+                body: JSON.stringify({
+                    conversation_id: state.cur,          // 也放在 body 里，后端两边都能拿到
+                    messages: history,                   // [{role:'user'|'ai', content:'...'}...]
+                    prompt: text                         // 本次提问单独给一个字段
+                })
+            });
+
+            if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + res.statusText);
+
+            // 后端若返回 JSON，这里改成 await res.json()
+            const data = await res.text();
+            pendingBubble.textContent = data || '(空响应)';
+
+            const msgs2 = loadMsgs(state.cur);
+            msgs2.push({ role:'ai', content: data });
+            saveMsgs(state.cur, msgs2);
+        } catch (e) {
+            pendingBubble.textContent = '请求失败：' + String(e.message || e);
+            const msgs2 = loadMsgs(state.cur);
+            msgs2.push({ role:'ai', content: '错误：' + String(e.message || e) });
+            saveMsgs(state.cur, msgs2);
+        }
+
+        // 滚动到最底
+        requestAnimationFrame(()=>{ els.chat.scrollTop = els.chat.scrollHeight; });
+    }
+
+
+    function apply(){
+        document.body.classList.toggle('is-collapsed', !!state.collapsed);
+        const small = matchMedia('(max-width:960px)').matches;
+        document.body.classList.toggle('overlay-show', small && !state.collapsed);
+    }
+
+    function toggleCollapse(force){ state.collapsed = (typeof force==='boolean')? force : !state.collapsed; save(); apply(); }
+
+    // 初始化
+    load(); els.curId.textContent=state.cur; renderSessions(); renderMsgs(); apply();
+
+    // 事件
+    els.btnSend.addEventListener('click', send);
+    els.ta.addEventListener('keydown', e=>{ if(e.key==='Enter' && (e.ctrlKey||e.metaKey)){ e.preventDefault(); send(); }});
+    els.btnNew.addEventListener('click', ()=>{ const id=gid(); state.sessions.push({id,title:'新会话',createdAt:Date.now()}); saveMsgs(id,[]); save(); switchSession(id); });
+    els.btnCopy.addEventListener('click', ()=>{ navigator.clipboard.writeText(state.cur); });
+
+    // 汉堡：小屏→打开抽屉；大屏→折叠/展开
+    els.btnBurger.addEventListener('click', ()=>{
+        const small = matchMedia('(max-width:960px)').matches;
+        if(small){ state.collapsed = !state.collapsed; } else { toggleCollapse(); }
+        save(); apply();
+    });
+
+    // 折叠按钮（侧栏内部）：始终作为折叠/展开
+    els.btnCollapse.addEventListener('click', ()=>toggleCollapse());
+</script>
+</body>
+</html>
